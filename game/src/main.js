@@ -6,7 +6,7 @@
 // instead of running the loop, paints it twice and sets window.__shotReady for a screenshot.
 import { BEST_KEY, STEP } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, EVENT_OVER, EVENT_WORD } from './world.js';
+import { createWorld, EVENT_OVER, EVENT_WIN, EVENT_WORD } from './world.js';
 import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
 import { createRenderer, layoutPlay, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { stageShot } from './shots.js';
@@ -81,6 +81,15 @@ function runGame() {
     announce(`Time's up. Score ${world.state.score}. Best ${best}.`);
   }
 
+  function winGame() {
+    screen = SCREEN_OVER;
+    if (world.state.score > best) {
+      best = world.state.score;
+      saveBest(best);
+    }
+    announce(`Caught! Score ${world.state.score}. Best ${best}.`);
+  }
+
   function handleActions() {
     const actions = input.takeActions();
     if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_OVER)) startGame();
@@ -141,7 +150,8 @@ function runGame() {
   function step() {
     if (screen === SCREEN_TITLE) return;
     const events = world.step(STEP);
-    if (events & EVENT_OVER) endGame();
+    if (events & EVENT_WIN) winGame();
+    else if (events & EVENT_OVER) endGame();
     else if (events & EVENT_WORD) {
       const state = world.state;
       announce(`Solved. Score ${state.score}.`);

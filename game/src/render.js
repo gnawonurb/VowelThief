@@ -200,6 +200,70 @@ export function createRenderer(canvas) {
     context.stroke();
   }
 
+  /** The thief with his closed sack: hood, mask, grin, and a tied sack glowing faintly —
+   * the stolen vowels inside, but no letter anywhere reads. */
+  function drawThiefWithSack(cx, cy, size) {
+    const r = size / 2;
+    const sackX = cx + r * 1.05;
+    const sackY = cy + r * 0.6;
+    // The sack's faint glow first, so it sits behind the sack.
+    const glow = context.createRadialGradient(sackX, sackY, 4, sackX, sackY, r * 1.3);
+    glow.addColorStop(0, 'rgba(245, 197, 66, 0.35)');
+    glow.addColorStop(1, 'rgba(245, 197, 66, 0)');
+    context.fillStyle = glow;
+    context.fillRect(sackX - r * 1.4, sackY - r * 1.4, r * 2.8, r * 2.8);
+    // The sack: brown cloth, tied at the neck, slung at the thief's side, edged light
+    // enough to read against the night.
+    context.fillStyle = '#4a3626';
+    context.beginPath();
+    context.ellipse(sackX, sackY, r * 0.5, r * 0.6, 0.12, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = '#7a5a34';
+    context.lineWidth = 3;
+    context.beginPath();
+    context.ellipse(sackX, sackY, r * 0.5, r * 0.6, 0.12, 0, Math.PI * 2);
+    context.stroke();
+    context.fillStyle = '#3a2a1c';
+    context.beginPath();
+    context.moveTo(sackX - r * 0.18, sackY - r * 0.6);
+    context.lineTo(sackX + r * 0.18, sackY - r * 0.6);
+    context.lineTo(sackX, sackY - r * 0.84);
+    context.closePath();
+    context.fill();
+    // The strap from the thief's shoulder to the sack.
+    context.strokeStyle = '#7a5a34';
+    context.lineWidth = 6;
+    context.beginPath();
+    context.moveTo(cx + r * 0.2, cy - r * 0.2);
+    context.lineTo(sackX - r * 0.12, sackY - r * 0.58);
+    context.stroke();
+    drawThief(cx, cy, size);
+  }
+
+  /** The title screen's example: H_LLO, already blanked — the theft's aftermath, not the
+   * theft itself, so no answer is visible anywhere on the cover. */
+  function drawTitleExample() {
+    const letters = ['H', null, 'L', 'L', null];
+    const total = letters.length * CELL.width + (letters.length - 1) * CELL.gap;
+    let x = (FIELD.width - total) / 2;
+    const top = 208;
+    for (const letter of letters) {
+      if (letter === null) {
+        context.lineWidth = 3;
+        context.strokeStyle = PALETTE.blank;
+        context.setLineDash([10, 7]);
+        roundRectPath(context, x + 2, top + 2, CELL.width - 4, CELL.height - 4, 12);
+        context.stroke();
+        context.setLineDash([]);
+      } else {
+        text(letter, x + CELL.width / 2, top + 62, 58, PALETTE.text, 'center', 800);
+        context.fillStyle = 'rgba(159, 176, 200, 0.5)';
+        context.fillRect(x + 8, top + CELL.height - 6, CELL.width - 16, 3);
+      }
+      x += CELL.width + CELL.gap;
+    }
+  }
+
   function drawTopBar(state) {
     const seconds = Math.max(0, Math.ceil(state.timeLeft));
     const minutes = Math.floor(seconds / 60);
@@ -345,10 +409,11 @@ export function createRenderer(canvas) {
   }
 
   function drawTitle(state, best, elapsed) {
-    drawThief(FIELD.width / 2, 252, 120);
+    drawThiefWithSack(185, 252, 120);
+    drawTitleExample();
     text('VOWEL THIEF', FIELD.width / 2, 132, 92, PALETTE.lantern, 'center', 800);
     text('The vowels are gone. Steal them back.', FIELD.width / 2, 176, 28, PALETTE.text, 'center', 600);
-    const panel = { x: 260, y: 340, width: 760, height: 232 };
+    const panel = { x: 260, y: 340, width: 760, height: 262 };
     context.fillStyle = 'rgba(24, 42, 68, 0.92)';
     roundRectPath(context, panel.x, panel.y, panel.width, panel.height, 18);
     context.fill();
@@ -363,9 +428,11 @@ export function createRenderer(canvas) {
       'A right letter scores +10. A wrong one costs 1 second.',
       'Solve 8 words in 60 seconds. A clean word builds your streak.',
       'From round 3 the thief also steals one consonant — a hostage.',
+      'Finish all 3 rounds to catch the thief!',
     ];
     for (let i = 0; i < lines.length; i += 1) {
-      text(lines[i], FIELD.width / 2, panel.y + 82 + i * 30, 22, PALETTE.text, 'center', 400);
+      const goal = i === lines.length - 1;
+      text(lines[i], FIELD.width / 2, panel.y + 82 + i * 30, 22, goal ? PALETTE.lantern : PALETTE.text, 'center', goal ? 700 : 400);
     }
     if (Math.floor(elapsed * 1.6) % 2 === 0) {
       text('CLICK OR PRESS SPACE TO PLAY', FIELD.width / 2, 626, 28, PALETTE.text, 'center', 800);
@@ -375,6 +442,7 @@ export function createRenderer(canvas) {
 
   function drawOver(state, best) {
     // The panel grows by one line when a new best is set, so the tag stays inside it.
+    const won = state.phase === 'won';
     const newBest = state.score > best && best > 0;
     const panel = { x: 340, y: 150, width: 600, height: newBest ? 440 : 400 };
     context.fillStyle = 'rgba(24, 42, 68, 0.95)';
@@ -385,8 +453,13 @@ export function createRenderer(canvas) {
     roundRectPath(context, panel.x, panel.y, panel.width, panel.height, 20);
     context.stroke();
     drawThief(FIELD.width / 2, panel.y + 92, 84);
-    text("TIME'S UP!", FIELD.width / 2, panel.y + 158, 52, PALETTE.lantern, 'center', 800);
-    text('The thief got away — this time.', FIELD.width / 2, panel.y + 196, 22, PALETTE.muted, 'center', 400);
+    if (won) {
+      text('CAUGHT!', FIELD.width / 2, panel.y + 158, 52, PALETTE.correct, 'center', 800);
+      text('You caught the thief — every vowel is back.', FIELD.width / 2, panel.y + 196, 22, PALETTE.muted, 'center', 400);
+    } else {
+      text("TIME'S UP!", FIELD.width / 2, panel.y + 158, 52, PALETTE.lantern, 'center', 800);
+      text('The thief got away — this time.', FIELD.width / 2, panel.y + 196, 22, PALETTE.muted, 'center', 400);
+    }
     const rows = [
       ['Score', String(state.score)],
       ['Words solved', String(state.wordsSolved)],

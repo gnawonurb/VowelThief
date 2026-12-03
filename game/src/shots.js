@@ -37,6 +37,28 @@ function playToEnd(world) {
   }
 }
 
+/** Play all three rounds perfectly; solving the last word of round 3 catches the thief. */
+function playToWin(world) {
+  let guard = 0;
+  while (guard < 10000) {
+    guard += 1;
+    const state = world.state;
+    if (state.phase === 'won' || state.phase === 'over') return;
+    if (state.phase === 'celebrate') {
+      world.step(STEP);
+      continue;
+    }
+    const next = world.firstEmptyBlank();
+    if (next === -1) {
+      world.step(STEP);
+      continue;
+    }
+    world.selectBlank(next);
+    world.placeLetter(state.current.cells[next].answer);
+    world.step(STEP);
+  }
+}
+
 /**
  * Set `world` to the named scene (start, play, feedback or end; any other name is start) and
  * return the screen to draw over it and the best score to show.
@@ -113,15 +135,29 @@ export function stageShot(name, world) {
     return { screen: world.state.phase === 'over' ? SCREEN_OVER : SCREEN_PLAY, best: 0 };
   }
   if (name === 'feedback') {
-    // Solve three words and stop early in the third word's celebration: OCEAN's three vowels
-    // all still carry their green flash, the streak is showing, and the rack reads as used up.
-    for (let word = 0; word < 3; word += 1) {
+    // Play forward until ICE CREAM is the current word, solve it, and stop 0.15 s into the
+    // celebration: its four vowels all still carry their green flash, the streak is showing,
+    // and the rack reads as used up. The space between ICE and CREAM is a gap, never a blank.
+    // (This world runs on the feedback seed, where ICE CREAM is round 2, word 1 of 8.)
+    let guard = 0;
+    while (guard < 200) {
+      guard += 1;
+      const state = world.state;
+      if (state.phase === 'won' || state.phase === 'over') break;
+      if (state.phase === 'celebrate') {
+        world.step(STEP);
+        continue;
+      }
+      if (state.current.entry.word === 'ICE CREAM') {
+        solveWord(world);
+        for (let index = 0; index < Math.round(0.15 / STEP); index += 1) world.step(STEP);
+        break;
+      }
       solveWord(world);
-      const wait = word === 2 ? 0.15 : 2;
-      for (let index = 0; index < Math.round(wait / STEP); index += 1) world.step(STEP);
+      for (let index = 0; index < Math.round(2 / STEP); index += 1) world.step(STEP);
     }
     return { screen: SCREEN_PLAY, best: 0 };
   }
-  playToEnd(world);
+  playToWin(world);
   return { screen: SCREEN_OVER, best: world.state.score };
 }

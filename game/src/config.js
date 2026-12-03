@@ -9,6 +9,10 @@ export const STEP = 1 / 60;
 /** Seconds on the clock each round, and words to solve in a round. */
 export const ROUND = { seconds: 60, words: 8 };
 
+/** The game's arc is exactly this many rounds: solve the last word of the last round and
+ * the thief is caught; run out of time in any round and the thief gets away. */
+export const ROUNDS_TOTAL = 3;
+
 /** Points: each correct vowel placed, each word solved, the streak bonus per word, each second left. */
 export const POINTS = { letter: 10, word: 100, streak: 25, timeBonus: 5 };
 

@@ -2,7 +2,7 @@
 // the rack of tiles, the clock, the score and the streak. step() advances one fixed step and
 // returns what happened as bit flags, so the caller can react without the world knowing about
 // screens or sound. Nothing here allocates after createWorld returns.
-import { CELEBRATE_SECONDS, HOSTAGE_ROUND, POINTS, ROUND, STREAK_BONUS_CAP, VOWELS, WRONG_COST } from './config.js';
+import { CELEBRATE_SECONDS, HOSTAGE_ROUND, POINTS, ROUND, ROUNDS_TOTAL, STREAK_BONUS_CAP, VOWELS, WRONG_COST } from './config.js';
 import { shuffled } from './random.js';
 import { tierWords } from './wordlist.js';
 
@@ -11,6 +11,8 @@ export const EVENT_PLACE_BAD = 2;
 export const EVENT_WORD = 4;
 export const EVENT_ROUND = 8;
 export const EVENT_OVER = 16;
+/** The last word of the last round was solved: the thief is caught, the game is won. */
+export const EVENT_WIN = 32;
 
 /** A consonant the thief could steal as a hostage: never a vowel, never a letter in the word. */
 const CONSONANTS = 'BCDFGHJKLMNPQRSTVWXYZ'.split('');
@@ -182,10 +184,11 @@ export function createWorld(random) {
     }
     state.score += points;
     const last = state.wordIndex === ROUND.words - 1;
+    const finalRound = state.round >= ROUNDS_TOTAL;
     const bonus = last ? POINTS.timeBonus * Math.ceil(state.timeLeft) : 0;
     state.score += bonus;
     state.banner = {
-      text: last ? 'ROUND CLEAR!' : 'SOLVED!',
+      text: last ? (finalRound ? 'CAUGHT!' : 'ROUND CLEAR!') : 'SOLVED!',
       sub: bonus > 0 ? `+${points}  ·  time bonus +${bonus}` : `+${points}`,
       ttl: CELEBRATE_SECONDS,
     };
@@ -288,6 +291,10 @@ export function createWorld(random) {
       }
       if (state.celebrate <= 0) {
         if (state.wordIndex === ROUND.words - 1) {
+          if (state.round >= ROUNDS_TOTAL) {
+            state.phase = 'won';
+            return EVENT_WIN;
+          }
           startRound(state.round + 1);
           return EVENT_ROUND;
         }
