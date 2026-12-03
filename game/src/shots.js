@@ -2,7 +2,7 @@
 // forward from a fresh world for a fixed number of steps, steered by a scripted player that puts
 // the right letters in the right blanks, so the frame is what a short game really looks like and
 // the same seed always gives the same frame.
-import { STEP } from './config.js';
+import { ROUND, STEP } from './config.js';
 import { EVENT_OVER } from './world.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
@@ -24,26 +24,6 @@ function solveWord(world) {
     if (state.phase !== 'play') return state.phase === 'celebrate';
   }
   return false;
-}
-
-/** Play `seconds` of the game with the scripted player solving words as they come. */
-function playFor(world, seconds) {
-  const steps = Math.round(seconds / STEP);
-  for (let index = 0; index < steps; index += 1) {
-    const state = world.state;
-    if (state.phase === 'over') break;
-    if (state.phase === 'celebrate') {
-      world.step(STEP);
-      continue;
-    }
-    const next = world.firstEmptyBlank();
-    if (next !== -1) {
-      const cell = state.current.cells[next];
-      world.selectBlank(next);
-      world.placeLetter(cell.answer);
-    }
-    world.step(STEP);
-  }
 }
 
 /** Play until the clock runs out, solving a couple of words first, then idling. */
@@ -68,26 +48,65 @@ export function stageShot(name, world) {
     return { screen: SCREEN_TITLE, best: 0 };
   }
   if (name === 'play') {
-    // Play a while, then stop mid-word: two letters placed, the rest of the rack still full,
-    // the clock and the score already moving. A round in progress, not a celebration.
-    playFor(world, 20);
+    // Reach round 3, then stop mid-word on the first word with at least three vowels: its
+    // rack is the fullest (three vowels + the hostage + two decoys). Two vowels placed, the
+    // hostage still a purple '?', the clock already running. A round in progress.
     let guard = 0;
-    while (world.state.phase === 'celebrate' && guard < 200) {
-      world.step(STEP);
+    while (world.state.round < 3 && guard < 20000) {
       guard += 1;
-    }
-    if (world.state.phase === 'play') {
-      const blanks = world.state.current.cells.filter(
-        (cell) => (cell.kind === 'blank' || cell.kind === 'hostage') && cell.filled === null,
-      ).length;
-      const toPlace = Math.max(0, Math.min(2, blanks - 1));
-      for (let n = 0; n < toPlace; n += 1) {
-        const next = world.firstEmptyBlank();
-        if (next === -1) break;
-        const cell = world.state.current.cells[next];
-        world.selectBlank(next);
-        world.placeLetter(cell.answer);
+      const state = world.state;
+      if (state.phase === 'celebrate' || state.phase === 'over') {
         world.step(STEP);
+        continue;
+      }
+      const next = world.firstEmptyBlank();
+      if (next === -1) {
+        world.step(STEP);
+        continue;
+      }
+      const cell = state.current.cells[next];
+      world.selectBlank(next);
+      world.placeLetter(cell.answer);
+      world.step(STEP);
+    }
+    // Skip round-3 words until one with at least three vowels (7-10 letters, no space) comes
+    // up; never leave round 3 — the last word is the fallback.
+    guard = 0;
+    while (guard < ROUND.words) {
+      guard += 1;
+      const current = world.state.current;
+      const letters = current.entry.word.replace(/ /g, '');
+      const vowels = letters.split('').filter((c) => 'AEIOU'.includes(c)).length;
+      const lastWord = world.state.wordIndex === ROUND.words - 1;
+      if (
+        (vowels >= 3 && letters.length >= 7 && letters.length <= 10 && !current.entry.word.includes(' '))
+        || lastWord
+      ) break;
+      solveWord(world);
+      for (let index = 0; index < Math.round(2 / STEP); index += 1) world.step(STEP);
+      if (world.state.round !== 3) break;
+    }
+    if (world.state.phase === 'play' && world.state.round === 3) {
+      // Let the player think for a while, so the clock reads mid-round.
+      for (let index = 0; index < Math.round(10 / STEP); index += 1) world.step(STEP);
+      // Place exactly two vowels, leaving the hostage unfilled and at least one blank open.
+      let placed = 0;
+      for (let i = 0; i < world.state.current.cells.length && placed < 2; i += 1) {
+        const cell = world.state.current.cells[i];
+        if (cell.kind === 'blank' && cell.filled === null) {
+          world.selectBlank(i);
+          world.placeLetter(cell.answer);
+          world.step(STEP);
+          placed += 1;
+        }
+      }
+      // Select the next empty vowel blank, so the hostage keeps its purple outline.
+      for (let i = 0; i < world.state.current.cells.length; i += 1) {
+        const cell = world.state.current.cells[i];
+        if (cell.kind === 'blank' && cell.filled === null) {
+          world.selectBlank(i);
+          break;
+        }
       }
       for (let index = 0; index < Math.round(0.3 / STEP); index += 1) world.step(STEP);
     }
