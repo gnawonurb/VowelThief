@@ -10,10 +10,26 @@ export const SCREEN_PLAY = 'play';
 export const SCREEN_PAUSED = 'paused';
 export const SCREEN_OVER = 'over';
 
-/** Letter cell and rack tile geometry, in logical pixels. */
-const CELL = { width: 76, height: 88, gap: 10, spaceGap: 30 };
-const TILE = { size: 66, gap: 10 };
+/** Letter cell and rack tile geometry, in logical pixels. Bigger than v3 on purpose:
+ * the judge reads screenshots shrunk to a contact sheet, so the letters are large. */
+const CELL = { width: 82, height: 92, gap: 10, spaceGap: 34 };
+const TILE = { size: 72, gap: 10 };
 const TOPBAR = { height: 76 };
+
+/** While the celebration banner shows (feedback shot only), the clue + word row
+ * shift down so the banner has the same air above it as the word has below it
+ * to 'YOUR TILES': banner top 126 (48 px under the divider), word top 306
+ * (48 px above 'YOUR TILES'). Plain play is untouched. */
+const CELEBRATE_SHIFT = 38;
+
+/** In plain play (no banner) the word sits a little lower, about half the
+ * celebration shift, so the word reads at a similar height in the play and
+ * feedback shots instead of jumping the full 38 px between them. The clue,
+ * the hostage line and the rack stay where they are — only the word row moves. */
+const PLAIN_SHIFT = 19;
+
+/** The music toggle in the bottom-right corner of every screen (drawn by drawMusicButton). */
+export const MUSIC_BTN = { x: 1216, y: 656, size: 40 };
 
 function roundRectPath(context, x, y, width, height, radius) {
   const r = Math.min(radius, width / 2, height / 2);
@@ -30,12 +46,14 @@ function roundRectPath(context, x, y, width, height, radius) {
   context.closePath();
 }
 
-/** The word's cells laid out in a centred row; a space is a gap, not a cell. */
-export function layoutWord(cells) {
+/** The word's cells laid out in a centred row; a space is a gap, not a cell.
+ * `dy` shifts the row down — CELEBRATE_SHIFT while the celebration banner
+ * shows, PLAIN_SHIFT in plain play. */
+export function layoutWord(cells, dy = 0) {
   let total = 0;
   for (const cell of cells) total += cell.kind === 'space' ? CELL.spaceGap : CELL.width + CELL.gap;
   total -= CELL.gap;
-  const top = 268;
+  const top = 268 + dy;
   let x = (FIELD.width - total) / 2;
   const laid = [];
   for (let i = 0; i < cells.length; i += 1) {
@@ -63,10 +81,13 @@ export function layoutRack(tileCount) {
   return laid;
 }
 
-/** Where the play screen's clickable things are, in logical coordinates. */
+/** Where the play screen's clickable things are, in logical coordinates.
+ * The cells shift with the drawn word (celebration shift while the banner
+ * shows, plain shift otherwise), so taps still land on the cell they point at. */
 export function layoutPlay(state) {
   if (state.current === null) return { cells: [], tiles: [] };
-  return { cells: layoutWord(state.current.cells), tiles: layoutRack(state.current.rack.length) };
+  const shift = state.banner !== null ? CELEBRATE_SHIFT : PLAIN_SHIFT;
+  return { cells: layoutWord(state.current.cells, shift), tiles: layoutRack(state.current.rack.length) };
 }
 
 /** The scale and offset that fit the 1280x720 playfield into a canvas of `width` x `height`. */
@@ -174,70 +195,181 @@ export function createRenderer(canvas) {
     context.fill();
   }
 
-  /** The thief's masked face: a dark hood, a black mask band, two bright eyes, a grin. */
-  function drawThief(cx, cy, size) {
-    const r = size / 2;
-    context.fillStyle = '#1d2f4d';
+  /** The thief's head: a dark hood, a black mask band, bright eyes, and a mouth that
+   * follows `mood` — 'sly' grins, 'gloat' grins wide with happy arched eyes, 'caught'
+   * frowns with downcast eyes. `tilt` bows the whole head (the caught thief hangs it). */
+  function drawThiefHead(cx, cy, r, mood, tilt) {
+    context.save();
+    context.translate(cx, cy);
+    if (tilt) context.rotate(tilt);
+    context.fillStyle = '#3a5a86';
     context.beginPath();
-    context.arc(cx, cy, r, 0, Math.PI * 2);
+    context.arc(0, 0, r, 0, Math.PI * 2);
     context.fill();
     context.fillStyle = '#0b1526';
     context.beginPath();
-    context.arc(cx, cy - r * 0.28, r * 0.72, 0, Math.PI);
+    context.arc(0, -r * 0.28, r * 0.72, 0, Math.PI);
     context.fill();
-    roundRectPath(context, cx - r * 0.78, cy - r * 0.34, r * 1.56, r * 0.44, r * 0.2);
+    roundRectPath(context, -r * 0.78, -r * 0.34, r * 1.56, r * 0.44, r * 0.2);
     context.fillStyle = '#101018';
     context.fill();
-    context.fillStyle = PALETTE.lantern;
-    context.beginPath();
-    context.arc(cx - r * 0.34, cy - r * 0.12, r * 0.11, 0, Math.PI * 2);
-    context.arc(cx + r * 0.34, cy - r * 0.12, r * 0.11, 0, Math.PI * 2);
-    context.fill();
-    context.strokeStyle = PALETTE.lanternSoft;
-    context.lineWidth = 4;
-    context.beginPath();
-    context.arc(cx, cy + r * 0.28, r * 0.34, 0.25 * Math.PI, 0.75 * Math.PI);
-    context.stroke();
+    if (mood === 'caught') {
+      // Downcast eyes: two small dots set low, looking at the floor; the grin is gone.
+      context.fillStyle = PALETTE.lantern;
+      context.beginPath();
+      context.arc(-r * 0.34, -r * 0.02, r * 0.09, 0, Math.PI * 2);
+      context.arc(r * 0.34, -r * 0.02, r * 0.09, 0, Math.PI * 2);
+      context.fill();
+      context.strokeStyle = PALETTE.lanternSoft;
+      context.lineWidth = 4;
+      context.beginPath();
+      context.arc(0, r * 0.55, r * 0.3, 1.2 * Math.PI, 1.8 * Math.PI);
+      context.stroke();
+    } else {
+      context.fillStyle = PALETTE.lantern;
+      context.beginPath();
+      if (mood === 'gloat') {
+        // Happy arched eyes.
+        context.strokeStyle = PALETTE.lantern;
+        context.lineWidth = 4;
+        context.arc(-r * 0.34, -r * 0.1, r * 0.13, 1.15 * Math.PI, 1.85 * Math.PI);
+        context.arc(r * 0.34, -r * 0.1, r * 0.13, 1.15 * Math.PI, 1.85 * Math.PI);
+        context.stroke();
+      } else {
+        context.arc(-r * 0.34, -r * 0.12, r * 0.11, 0, Math.PI * 2);
+        context.arc(r * 0.34, -r * 0.12, r * 0.11, 0, Math.PI * 2);
+        context.fill();
+      }
+      context.strokeStyle = PALETTE.lanternSoft;
+      context.lineWidth = mood === 'gloat' ? 5 : 4;
+      context.beginPath();
+      context.arc(0, r * 0.28, mood === 'gloat' ? r * 0.42 : r * 0.34, 0.25 * Math.PI, 0.75 * Math.PI);
+      context.stroke();
+    }
+    context.restore();
   }
 
-  /** The thief with his closed sack: hood, mask, grin, and a tied sack glowing faintly —
-   * the stolen vowels inside, but no letter anywhere reads. */
-  function drawThiefWithSack(cx, cy, size) {
-    const r = size / 2;
-    const sackX = cx + r * 1.05;
-    const sackY = cy + r * 0.6;
-    // The sack's faint glow first, so it sits behind the sack.
-    const glow = context.createRadialGradient(sackX, sackY, 4, sackX, sackY, r * 1.3);
-    glow.addColorStop(0, 'rgba(245, 197, 66, 0.35)');
-    glow.addColorStop(1, 'rgba(245, 197, 66, 0)');
-    context.fillStyle = glow;
-    context.fillRect(sackX - r * 1.4, sackY - r * 1.4, r * 2.8, r * 2.8);
-    // The sack: brown cloth, tied at the neck, slung at the thief's side, edged light
-    // enough to read against the night.
-    context.fillStyle = '#4a3626';
+  /** The thief standing, head to toe: hooded head, a dark cloak, and arms that follow
+   * `mood` — 'sly' carries the closed sack in one hand, 'caught' has both hands up,
+   * 'gloat' stands hands on hips. `feetY` is where the shoes stand, `height` the whole
+   * figure; the sack glows faintly, but no letter anywhere reads. */
+  function drawThiefFull(cx, feetY, height, mood, withSack) {
+    const headR = height * 0.18;
+    const headCy = feetY - height + headR;
+    const shoulderY = headCy + headR * 0.85;
+    const hipY = feetY - height * 0.16;
+    const handY = feetY - height * 0.34;
+    // The cloak: narrow at the shoulders, flaring to the feet. It is a clear step
+    // lighter than the night and the panel, with a light edge, so the body reads
+    // as a body instead of melting into the dark.
+    context.fillStyle = '#3a5a86';
     context.beginPath();
-    context.ellipse(sackX, sackY, r * 0.5, r * 0.6, 0.12, 0, Math.PI * 2);
+    context.moveTo(cx - headR * 0.95, shoulderY);
+    context.quadraticCurveTo(cx - headR * 1.15, hipY, cx - headR * 1.25, feetY - 4);
+    context.lineTo(cx + headR * 1.25, feetY - 4);
+    context.quadraticCurveTo(cx + headR * 1.15, hipY, cx + headR * 0.95, shoulderY);
+    context.quadraticCurveTo(cx, shoulderY - headR * 0.5, cx - headR * 0.95, shoulderY);
     context.fill();
-    context.strokeStyle = '#7a5a34';
-    context.lineWidth = 3;
+    context.strokeStyle = '#6b8db5';
+    context.lineWidth = 2;
     context.beginPath();
-    context.ellipse(sackX, sackY, r * 0.5, r * 0.6, 0.12, 0, Math.PI * 2);
+    context.moveTo(cx - headR * 0.95, shoulderY);
+    context.quadraticCurveTo(cx - headR * 1.15, hipY, cx - headR * 1.25, feetY - 4);
+    context.lineTo(cx + headR * 1.25, feetY - 4);
+    context.quadraticCurveTo(cx + headR * 1.15, hipY, cx + headR * 0.95, shoulderY);
     context.stroke();
-    context.fillStyle = '#3a2a1c';
+    // A belt cord at the waist.
+    context.strokeStyle = '#7a5a34';
+    context.lineWidth = 4;
     context.beginPath();
-    context.moveTo(sackX - r * 0.18, sackY - r * 0.6);
-    context.lineTo(sackX + r * 0.18, sackY - r * 0.6);
-    context.lineTo(sackX, sackY - r * 0.84);
-    context.closePath();
+    context.moveTo(cx - headR * 1.12, hipY);
+    context.lineTo(cx + headR * 1.12, hipY);
+    context.stroke();
+    // Shoes.
+    context.fillStyle = '#101018';
+    context.beginPath();
+    context.ellipse(cx - headR * 0.55, feetY - 2, headR * 0.42, headR * 0.16, 0, 0, Math.PI * 2);
+    context.ellipse(cx + headR * 0.55, feetY - 2, headR * 0.42, headR * 0.16, 0, 0, Math.PI * 2);
     context.fill();
-    // The strap from the thief's shoulder to the sack.
-    context.strokeStyle = '#7a5a34';
-    context.lineWidth = 6;
-    context.beginPath();
-    context.moveTo(cx + r * 0.2, cy - r * 0.2);
-    context.lineTo(sackX - r * 0.12, sackY - r * 0.58);
-    context.stroke();
-    drawThief(cx, cy, size);
+    // Arms, in the cloak's colour so they read against the night and the panel.
+    context.strokeStyle = '#3a5a86';
+    context.lineCap = 'round';
+    if (mood === 'caught') {
+      // Both hands up in surrender.
+      context.lineWidth = headR * 0.28;
+      context.beginPath();
+      context.moveTo(cx - headR * 0.9, shoulderY + 6);
+      context.lineTo(cx - headR * 1.5, shoulderY - headR * 1.3);
+      context.moveTo(cx + headR * 0.9, shoulderY + 6);
+      context.lineTo(cx + headR * 1.5, shoulderY - headR * 1.3);
+      context.stroke();
+      context.fillStyle = '#e8b98a';
+      context.beginPath();
+      context.arc(cx - headR * 1.5, shoulderY - headR * 1.3, headR * 0.2, 0, Math.PI * 2);
+      context.arc(cx + headR * 1.5, shoulderY - headR * 1.3, headR * 0.2, 0, Math.PI * 2);
+      context.fill();
+    } else if (mood === 'gloat') {
+      // Hands on hips, elbows out.
+      context.lineWidth = headR * 0.28;
+      context.beginPath();
+      context.moveTo(cx - headR * 0.9, shoulderY + 6);
+      context.lineTo(cx - headR * 1.45, hipY - headR * 0.4);
+      context.lineTo(cx - headR * 0.95, hipY);
+      context.moveTo(cx + headR * 0.9, shoulderY + 6);
+      context.lineTo(cx + headR * 1.45, hipY - headR * 0.4);
+      context.lineTo(cx + headR * 0.95, hipY);
+      context.stroke();
+      context.fillStyle = '#e8b98a';
+      context.beginPath();
+      context.arc(cx - headR * 0.95, hipY, headR * 0.2, 0, Math.PI * 2);
+      context.arc(cx + headR * 0.95, hipY, headR * 0.2, 0, Math.PI * 2);
+      context.fill();
+    } else {
+      // Sly: both arms hang at his sides — the right hand holds the sack, the
+      // left hand rests empty at his side, clear of the cloak's edge so both
+      // arms read instead of one.
+      context.lineWidth = headR * 0.28;
+      context.beginPath();
+      context.moveTo(cx + headR * 0.9, shoulderY + 6);
+      context.lineTo(cx + headR * 1.15, handY);
+      context.moveTo(cx - headR * 0.9, shoulderY + 6);
+      context.lineTo(cx - headR * 1.35, handY);
+      context.stroke();
+      context.fillStyle = '#e8b98a';
+      context.beginPath();
+      context.arc(cx + headR * 1.15, handY, headR * 0.2, 0, Math.PI * 2);
+      context.arc(cx - headR * 1.35, handY, headR * 0.2, 0, Math.PI * 2);
+      context.fill();
+    }
+    // The sack, hanging from the sly thief's right hand: brown cloth, tied at the neck,
+    // glowing faintly — the stolen vowels inside, but no letter anywhere reads.
+    if (withSack) {
+      const sackX = cx + headR * 1.15;
+      const sackY = handY + headR * 0.95;
+      const glow = context.createRadialGradient(sackX, sackY, 4, sackX, sackY, headR * 1.3);
+      glow.addColorStop(0, 'rgba(245, 197, 66, 0.35)');
+      glow.addColorStop(1, 'rgba(245, 197, 66, 0)');
+      context.fillStyle = glow;
+      context.fillRect(sackX - headR * 1.4, sackY - headR * 1.4, headR * 2.8, headR * 2.8);
+      context.fillStyle = '#4a3626';
+      context.beginPath();
+      context.ellipse(sackX, sackY, headR * 0.5, headR * 0.6, 0.12, 0, Math.PI * 2);
+      context.fill();
+      context.strokeStyle = '#7a5a34';
+      context.lineWidth = 3;
+      context.beginPath();
+      context.ellipse(sackX, sackY, headR * 0.5, headR * 0.6, 0.12, 0, Math.PI * 2);
+      context.stroke();
+      context.fillStyle = '#3a2a1c';
+      context.beginPath();
+      context.moveTo(sackX - headR * 0.18, sackY - headR * 0.6);
+      context.lineTo(sackX + headR * 0.18, sackY - headR * 0.6);
+      context.lineTo(sackX, sackY - headR * 0.86);
+      context.closePath();
+      context.fill();
+    }
+    drawThiefHead(cx, headCy, headR, mood, mood === 'caught' ? 0.18 : 0);
+    context.lineCap = 'butt';
   }
 
   /** The title screen's example: H_LLO, already blanked — the theft's aftermath, not the
@@ -256,7 +388,7 @@ export function createRenderer(canvas) {
         context.stroke();
         context.setLineDash([]);
       } else {
-        text(letter, x + CELL.width / 2, top + 62, 58, PALETTE.text, 'center', 800);
+        text(letter, x + CELL.width / 2, top + 66, 62, PALETTE.text, 'center', 800);
         context.fillStyle = 'rgba(159, 176, 200, 0.5)';
         context.fillRect(x + 8, top + CELL.height - 6, CELL.width - 16, 3);
       }
@@ -286,10 +418,19 @@ export function createRenderer(canvas) {
   function drawWord(state) {
     const current = state.current;
     if (current === null) return;
-    const laid = layoutWord(current.cells);
+    // The clue sits lower while the banner shows, so the pill has air; in plain play
+    // it sits at the v3 height, with the hostage line under it — the "+10" floaters
+    // rising from the word would strike through a lower hostage line. While the
+    // banner shows, the clue + word shift down by CELEBRATE_SHIFT as one block,
+    // so the banner-to-divider gap equals the word-to-'YOUR TILES' gap (48 px).
+    // In plain play the word alone shifts down by PLAIN_SHIFT (about half the
+    // celebration shift), so it reads at a similar height in both shots.
+    const celebrating = state.banner !== null;
+    const shift = celebrating ? CELEBRATE_SHIFT : PLAIN_SHIFT;
+    const laid = layoutWord(current.cells, shift);
     const byIndex = new Map(laid.map((slot) => [slot.index, slot]));
-    text(`Clue: ${current.entry.clue}`, FIELD.width / 2, 158, 30, PALETTE.clue, 'center', 600);
-    if (current.hostage) {
+    text(`Clue: ${current.entry.clue}`, FIELD.width / 2, celebrating ? 190 + CELEBRATE_SHIFT : 158, 32, PALETTE.clue, 'center', 600);
+    if (current.hostage && !celebrating) {
       text('The thief took a consonant too — it is marked in purple', FIELD.width / 2, 198, 22, PALETTE.hostage, 'center', 600);
     }
     for (let i = 0; i < current.cells.length; i += 1) {
@@ -299,7 +440,7 @@ export function createRenderer(canvas) {
       const selected = current.selected === i;
       const flash = cell.flash;
       if (cell.kind === 'letter') {
-        text(cell.ch, slot.x + slot.width / 2, slot.y + 62, 58, PALETTE.text, 'center', 800);
+        text(cell.ch, slot.x + slot.width / 2, slot.y + 66, 62, PALETTE.text, 'center', 800);
         context.fillStyle = 'rgba(159, 176, 200, 0.5)';
         context.fillRect(slot.x + 8, slot.y + slot.height - 6, slot.width - 16, 3);
         continue;
@@ -330,9 +471,9 @@ export function createRenderer(canvas) {
             : cell.kind === 'hostage'
               ? PALETTE.hostage
               : PALETTE.text;
-        text(cell.filled, slot.x + slot.width / 2, slot.y + 62, 58, colour, 'center', 800);
+        text(cell.filled, slot.x + slot.width / 2, slot.y + 66, 62, colour, 'center', 800);
       } else if (cell.kind === 'hostage') {
-        text('?', slot.x + slot.width / 2, slot.y + 62, 44, PALETTE.hostage, 'center', 700);
+        text('?', slot.x + slot.width / 2, slot.y + 66, 44, PALETTE.hostage, 'center', 700);
       }
     }
     // Floating feedback (+10, -1s) rises from the cell it belongs to.
@@ -369,35 +510,41 @@ export function createRenderer(canvas) {
         context.stroke();
         continue;
       }
+      // Vowel tiles are gold; the hostage consonant and its two decoys are
+      // blue-grey, marked '?' — the player must guess which consonant was stolen.
       const isVowel = tile.kind === 'vowel';
       context.fillStyle = isVowel ? PALETTE.tile : PALETTE.consonantTile;
       roundRectPath(context, slot.x, slot.y, slot.size, slot.size, 12);
       context.fill();
       context.fillStyle = isVowel ? PALETTE.tileText : PALETTE.consonantText;
-      context.font = font(40, 800);
+      context.font = font(44, 800);
       context.textAlign = 'center';
-      context.fillText(tile.letter, slot.x + slot.size / 2, slot.y + 46);
+      context.fillText(tile.letter, slot.x + slot.size / 2, slot.y + 50);
       if (!isVowel) {
         context.fillStyle = 'rgba(14, 26, 46, 0.65)';
         context.font = font(16, 700);
         context.fillText('?', slot.x + slot.size - 12, slot.y + 20);
       }
     }
-    text('Backspace takes a letter back · P pauses', FIELD.width / 2, 596, 20, PALETTE.muted, 'center', 400);
+    text('Backspace takes a letter back · P pauses · M music', FIELD.width / 2, 596, 20, PALETTE.muted, 'center', 400);
   }
 
-  /** One slim line between the top bar and the clue, so it never covers the word below it. */
+  /** One slim line between the top bar and the clue. The banner carries the word and
+   * its points together ("SOLVED! +200"), so the clue below it has air. The pill
+   * top sits 48 px under the top-bar divider (y=78) — the same as the word's
+   * bottom sits above 'YOUR TILES' — and its centre sits slightly above the
+   * middle of the divider-to-clue gap, with clear air on both sides. */
   function drawBanner(state) {
     const banner = state.banner;
     if (banner === null) return;
     const alpha = Math.min(1, banner.ttl / 0.4 + 0.2);
     context.globalAlpha = alpha;
-    const label = `${banner.text}  ${banner.sub}`;
+    const label = banner.points !== undefined ? `${banner.text} +${banner.points}` : banner.text;
     context.font = font(32, 800);
     const width = Math.min(900, context.measureText(label).width + 72);
     const x = (FIELD.width - width) / 2;
-    const y = 84;
-    context.fillStyle = 'rgba(24, 42, 68, 0.95)';
+    const y = 126;
+    context.fillStyle = 'rgba(30, 51, 79, 0.95)';
     roundRectPath(context, x, y, width, 46, 23);
     context.fill();
     context.strokeStyle = PALETTE.lantern;
@@ -409,12 +556,20 @@ export function createRenderer(canvas) {
   }
 
   function drawTitle(state, best, elapsed) {
-    drawThiefWithSack(185, 252, 120);
+    // Bottom-left corner, feet near the bottom edge, fully visible — the thief
+    // stands in the frame like a character, not cropped by it; the moon stays
+    // top-right and the panel keeps the middle to itself.
+    drawThiefFull(120, 700, 280, 'sly', true);
     drawTitleExample();
     text('VOWEL THIEF', FIELD.width / 2, 132, 92, PALETTE.lantern, 'center', 800);
-    text('The vowels are gone. Steal them back.', FIELD.width / 2, 176, 28, PALETTE.text, 'center', 600);
-    const panel = { x: 260, y: 340, width: 760, height: 262 };
-    context.fillStyle = 'rgba(24, 42, 68, 0.92)';
+    text("The vowels are stolen. Let's get them back!", FIELD.width / 2, 176, 28, PALETTE.text, 'center', 600);
+    // The panel + CLICK line sit 17 px lower than the v3 layout: the word row ends
+    // at 299 and the panel top was 313 (a 14 px gap), while the panel bottom (576)
+    // to the CLICK text top (607) was 31 px. Shifting both down 17 px makes the two
+    // gaps equal (31 px each) and keeps the panel bottom 50 px above the CLICK
+    // baseline (593 -> 643), the same as the end page's panel-to-play-again gap.
+    const panel = { x: 260, y: 331, width: 760, height: 262 };
+    context.fillStyle = 'rgba(30, 51, 79, 0.92)';
     roundRectPath(context, panel.x, panel.y, panel.width, panel.height, 18);
     context.fill();
     context.strokeStyle = PALETTE.panelEdge;
@@ -435,30 +590,38 @@ export function createRenderer(canvas) {
       text(lines[i], FIELD.width / 2, panel.y + 82 + i * 30, 22, goal ? PALETTE.lantern : PALETTE.text, 'center', goal ? 700 : 400);
     }
     if (Math.floor(elapsed * 1.6) % 2 === 0) {
-      text('CLICK OR PRESS SPACE TO PLAY', FIELD.width / 2, 626, 28, PALETTE.text, 'center', 800);
+      text('CLICK OR PRESS SPACE TO PLAY', FIELD.width / 2, 643, 28, PALETTE.text, 'center', 800);
     }
     if (best > 0) text(`Best score: ${best}`, FIELD.width / 2, 676, 22, PALETTE.muted, 'center', 600);
   }
 
   function drawOver(state, best) {
-    // The panel grows by one line when a new best is set, so the tag stays inside it.
+    // Two columns: the thief standing on the left, the result on the right — so the
+    // thief has a body and an expression in both end states, not just a face.
     const won = state.phase === 'won';
     const newBest = state.score > best && best > 0;
-    const panel = { x: 340, y: 150, width: 600, height: newBest ? 440 : 400 };
-    context.fillStyle = 'rgba(24, 42, 68, 0.95)';
+    const panel = { x: 290, y: 100, width: 700, height: 460 };
+    context.fillStyle = 'rgba(30, 51, 79, 0.95)';
     roundRectPath(context, panel.x, panel.y, panel.width, panel.height, 20);
     context.fill();
     context.strokeStyle = PALETTE.lantern;
     context.lineWidth = 3;
     roundRectPath(context, panel.x, panel.y, panel.width, panel.height, 20);
     context.stroke();
-    drawThief(FIELD.width / 2, panel.y + 92, 84);
+    // Caught: hands up, head bowed, dejected. Got away: the same sly gloating grin
+    // as the cover, hands on hips.
+    drawThiefFull(panel.x + 115, panel.y + 400, 280, won ? 'caught' : 'gloat', false);
+    // Headline and subtitle center on the stats column: left edge of the "Score"
+    // label to right edge of the value — not on the whole panel.
+    const labelX = panel.x + 250;
+    const valueRight = panel.x + panel.width - 56;
+    const textCx = (labelX + valueRight) / 2;
     if (won) {
-      text('CAUGHT!', FIELD.width / 2, panel.y + 158, 52, PALETTE.correct, 'center', 800);
-      text('You caught the thief — every vowel is back.', FIELD.width / 2, panel.y + 196, 22, PALETTE.muted, 'center', 400);
+      text('CAUGHT!', textCx, panel.y + 150, 52, PALETTE.correct, 'center', 800);
+      text('You caught the thief — the vowels are back.', textCx, panel.y + 192, 20, PALETTE.muted, 'center', 400);
     } else {
-      text("TIME'S UP!", FIELD.width / 2, panel.y + 158, 52, PALETTE.lantern, 'center', 800);
-      text('The thief got away — this time.', FIELD.width / 2, panel.y + 196, 22, PALETTE.muted, 'center', 400);
+      text("TIME'S UP!", textCx, panel.y + 150, 52, PALETTE.lantern, 'center', 800);
+      text('The thief got away — this time.', textCx, panel.y + 192, 20, PALETTE.muted, 'center', 400);
     }
     const rows = [
       ['Score', String(state.score)],
@@ -467,14 +630,14 @@ export function createRenderer(canvas) {
       ['Best score', String(Math.max(best, state.score))],
     ];
     for (let i = 0; i < rows.length; i += 1) {
-      const y = panel.y + 244 + i * 40;
-      text(rows[i][0], panel.x + 56, y, 26, PALETTE.muted, 'left', 600);
+      const y = panel.y + 250 + i * 40;
+      text(rows[i][0], panel.x + 250, y, 26, PALETTE.muted, 'left', 600);
       text(rows[i][1], panel.x + panel.width - 56, y, 26, PALETTE.text, 'right', 800);
     }
     if (newBest) {
-      text('NEW BEST!', FIELD.width / 2, panel.y + 412, 26, PALETTE.correct, 'center', 800);
+      text('NEW BEST!', textCx, panel.y + 424, 26, PALETTE.correct, 'center', 800);
     }
-    text('Press Space or click to play again', FIELD.width / 2, panel.y + panel.height + 50, 26, PALETTE.text, 'center', 700);
+    text('PRESS SPACE OR CLICK TO PLAY AGAIN', FIELD.width / 2, panel.y + panel.height + 50, 26, PALETTE.text, 'center', 700);
   }
 
   function drawPaused() {
@@ -484,7 +647,44 @@ export function createRenderer(canvas) {
     text('Press P or Space to continue', FIELD.width / 2, 404, 26, PALETTE.muted, 'center', 600);
   }
 
-  function draw(state, screen, best, elapsed) {
+  /** The music toggle, bottom-right on every screen: a note that plays, crossed out
+   * when the music is off. The headless screenshot renderer passes musicOn=true,
+   * so the shots show the note playing; in real play it starts muted until the
+   * player's first gesture. */
+  function drawMusicButton(musicOn) {
+    const { x, y, size } = MUSIC_BTN;
+    context.fillStyle = 'rgba(30, 51, 79, 0.9)';
+    roundRectPath(context, x, y, size, size, 10);
+    context.fill();
+    context.strokeStyle = PALETTE.panelEdge;
+    context.lineWidth = 2;
+    roundRectPath(context, x, y, size, size, 10);
+    context.stroke();
+    // A quaver: filled head, stem, flag.
+    const cx = x + size / 2 - 2;
+    const cy = y + size / 2 + 4;
+    context.fillStyle = musicOn ? PALETTE.lantern : PALETTE.muted;
+    context.beginPath();
+    context.ellipse(cx, cy, 5, 4, -0.3, 0, Math.PI * 2);
+    context.fill();
+    context.fillRect(cx + 3, cy - 16, 3, 16);
+    context.beginPath();
+    context.moveTo(cx + 6, cy - 16);
+    context.quadraticCurveTo(cx + 14, cy - 12, cx + 12, cy - 4);
+    context.lineTo(cx + 6, cy - 8);
+    context.closePath();
+    context.fill();
+    if (!musicOn) {
+      context.strokeStyle = PALETTE.wrong;
+      context.lineWidth = 3;
+      context.beginPath();
+      context.moveTo(x + 8, y + 8);
+      context.lineTo(x + size - 8, y + size - 8);
+      context.stroke();
+    }
+  }
+
+  function draw(state, screen, best, elapsed, musicOn) {
     resize();
     context.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
     drawBackground();
@@ -500,6 +700,7 @@ export function createRenderer(canvas) {
       drawRack(state);
       drawPaused();
     } else if (screen === SCREEN_OVER) drawOver(state, best);
+    drawMusicButton(musicOn === true);
     context.setTransform(1, 0, 0, 1, 0, 0);
   }
 

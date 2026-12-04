@@ -190,6 +190,7 @@ export function createWorld(random) {
     state.banner = {
       text: last ? (finalRound ? 'CAUGHT!' : 'ROUND CLEAR!') : 'SOLVED!',
       sub: bonus > 0 ? `+${points}  ·  time bonus +${bonus}` : `+${points}`,
+      points,
       ttl: CELEBRATE_SECONDS,
     };
     state.phase = 'celebrate';

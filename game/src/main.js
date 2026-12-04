@@ -8,7 +8,8 @@ import { BEST_KEY, STEP } from './config.js';
 import { createRandom } from './random.js';
 import { createWorld, EVENT_OVER, EVENT_WIN, EVENT_WORD } from './world.js';
 import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
-import { createRenderer, layoutPlay, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+import { createRenderer, layoutPlay, MUSIC_BTN, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+import { createMusic } from './music.js';
 import { stageShot } from './shots.js';
 
 /** The longest frame the loop catches up on; a longer stall (a hidden tab) is dropped, not replayed. */
@@ -23,6 +24,7 @@ const canvas = document.getElementById('game');
 const status = document.getElementById('status');
 const world = createWorld(createRandom(seed));
 const renderer = createRenderer(canvas);
+const music = createMusic();
 
 function readBest() {
   try {
@@ -44,7 +46,7 @@ function runShot(name) {
   const scene = stageShot(name, world);
   let painted = 0;
   function paint() {
-    renderer.draw(world.state, scene.screen, scene.best, 5);
+    renderer.draw(world.state, scene.screen, scene.best, 5, music.on);
     painted += 1;
     if (painted < 2) requestAnimationFrame(paint);
     else window.__shotReady = true;
@@ -92,6 +94,7 @@ function runGame() {
 
   function handleActions() {
     const actions = input.takeActions();
+    if (actions !== 0) music.start();
     if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_OVER)) startGame();
     else if (actions & ACTION_PAUSE && screen === SCREEN_PLAY) {
       screen = SCREEN_PAUSED;
@@ -105,6 +108,16 @@ function runGame() {
   function handleTaps() {
     const taps = input.takeTaps();
     for (const tap of taps) {
+      // The music button, bottom-right on every screen: toggling it must not also
+      // count as the first interaction that starts the music, or it would flip off.
+      if (
+        tap.x >= MUSIC_BTN.x && tap.x <= MUSIC_BTN.x + MUSIC_BTN.size
+        && tap.y >= MUSIC_BTN.y && tap.y <= MUSIC_BTN.y + MUSIC_BTN.size
+      ) {
+        music.toggle();
+        continue;
+      }
+      music.start();
       if (screen === SCREEN_TITLE || screen === SCREEN_OVER) {
         startGame();
         continue;
@@ -137,6 +150,13 @@ function runGame() {
   function handleKeys() {
     const keys = input.takeKeys();
     for (const key of keys) {
+      // M toggles the music on any screen, and must not also count as the first
+      // interaction that starts it, or it would flip straight off again.
+      if (key === 'M') {
+        music.toggle();
+        continue;
+      }
+      music.start();
       if (screen !== SCREEN_PLAY) continue;
       if (key === 'ArrowLeft') world.moveSelection(-1);
       else if (key === 'ArrowRight' || key === 'Tab') world.moveSelection(1);
@@ -175,7 +195,7 @@ function runGame() {
     } else {
       accumulator = 0;
     }
-    renderer.draw(world.state, screen, best, elapsed);
+    renderer.draw(world.state, screen, best, elapsed, music.on);
   }
 
   // Leaving the tab pauses a running game rather than letting the clock run unseen.

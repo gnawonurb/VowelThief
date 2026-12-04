@@ -164,10 +164,37 @@ export const TIERS = [
   },
 ];
 
+/** Round 3's deck: two-word phrases, each with a self-written clue. The four phrases
+ * the earlier tiers held (ICE CREAM, STAR FISH, CANDY CANE, JELLY BEAN) moved here
+ * with their clues unchanged; the rest are new for v4, so round 3 always has a full
+ * deck of eight distinct phrases. */
+export const PHRASES = [
+  { word: 'ICE CREAM', clue: 'a cold sweet treat' },
+  { word: 'STAR FISH', clue: 'a star-shaped sea animal' },
+  { word: 'CANDY CANE', clue: 'a striped Christmas sweet' },
+  { word: 'JELLY BEAN', clue: 'a tiny bean-shaped sweet' },
+  { word: 'HOT DOG', clue: 'a sausage in a bun' },
+  { word: 'CUP CAKE', clue: 'a tiny frosted cake' },
+  { word: 'TEA CUP', clue: 'a small cup for tea' },
+  { word: 'RAIN COAT', clue: 'it keeps you dry in the rain' },
+  { word: 'SUN HAT', clue: 'it shades your face from the sun' },
+  { word: 'TOOTH BRUSH', clue: 'it cleans your teeth' },
+  { word: 'MILK SHAKE', clue: 'a cold drink with ice cream' },
+  { word: 'SNOW MAN', clue: 'built from snow in winter' },
+  { word: 'SEA SHELL', clue: 'a shell from the sea' },
+  { word: 'FRUIT CAKE', clue: 'a cake full of dried fruit' },
+  { word: 'BOOK SHELF', clue: 'a shelf that holds books' },
+];
+
 /** Total words across all tiers. */
 export const WORD_COUNT = TIERS.reduce((sum, t) => sum + t.words.length, 0);
 
 /** The tier's words, by tier number (1, 2 or 3). */
 export function tierWords(tier) {
   return TIERS.find((t) => t.tier === tier).words;
+}
+
+/** Round 3's two-word phrases. */
+export function phrases() {
+  return PHRASES.slice();
 }

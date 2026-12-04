@@ -135,12 +135,17 @@ export function stageShot(name, world) {
     return { screen: world.state.phase === 'over' ? SCREEN_OVER : SCREEN_PLAY, best: 0 };
   }
   if (name === 'feedback') {
-    // Play forward until ICE CREAM is the current word, solve it, and stop 0.15 s into the
-    // celebration: its four vowels all still carry their green flash, the streak is showing,
-    // and the rack reads as used up. The space between ICE and CREAM is a gap, never a blank.
-    // (This world runs on the feedback seed, where ICE CREAM is round 2, word 1 of 8.)
+    // Play forward until a round-3 two-word phrase is the current word, solve it,
+    // and stop 0.15 s into the celebration: the hostage consonant is freed, but its
+    // cell keeps the purple outline with the green letter filled in (the selection
+    // is cleared after solving, so the freed hostage never takes the yellow
+    // selected outline), the rack reads as used up (vowels + hostage consonant +
+    // two decoys), and the pill reads SOLVED! +<points>. The space between the
+    // words is a gap, never a blank. (This world runs on the feedback seed, found
+    // by replaying this staging's own pattern: stageShot resets the world after
+    // the construction reset, so the search reproduces that double reset.)
     let guard = 0;
-    while (guard < 200) {
+    while (guard < 400) {
       guard += 1;
       const state = world.state;
       if (state.phase === 'won' || state.phase === 'over') break;
@@ -148,9 +153,11 @@ export function stageShot(name, world) {
         world.step(STEP);
         continue;
       }
-      if (state.current.entry.word === 'ICE CREAM') {
-        solveWord(world);
-        for (let index = 0; index < Math.round(0.15 / STEP); index += 1) world.step(STEP);
+      if (state.round === 3 && state.current.entry.word.includes(' ')) {
+        if (solveWord(world)) {
+          state.current.selected = null;
+          for (let index = 0; index < Math.round(0.15 / STEP); index += 1) world.step(STEP);
+        }
         break;
       }
       solveWord(world);
