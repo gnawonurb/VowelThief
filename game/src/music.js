@@ -1,12 +1,12 @@
 // The background music: one original looping melody, played with the WebAudio API
 // and nothing else — no audio files, no network, no library. A music-box arpeggio
-// over a soft bass, in C major, eight bars of I–vi–IV–V. The AudioContext is created
-// when the game opens and resume() is called at once; on a first visit the browser
-// keeps it suspended until the first user gesture, so the earliest the music can
-// actually sound is that first click or keypress inside the game. `music.on` is the
-// wish to play, `music.playing` is the fact — the button reads `playing`, so it stays
-// muted while autoplay is blocked. In Node, where no AudioContext exists, every call
-// is a silent no-op so the headless tools still run.
+// over a soft bass, in C major, eight bars of I–vi–IV–V. The music is OFF by
+// default: the game opens silent, the button shows muted, and no AudioContext is
+// even created until the player opts in with the M key or the music button
+// (toggle() calls start()). `music.on` is the wish to play, `music.playing` is
+// the fact — the button reads `playing`, so it stays muted until the player turns
+// it on. In Node, where no AudioContext exists, every call is a silent no-op so
+// the headless tools still run.
 const BPM = 112;
 const EIGHTH = 60 / BPM / 2;
 
@@ -87,9 +87,10 @@ export function createMusic() {
     }
   }
 
-  /** Create the context and start the loop (a no-op in Node). Call it at boot and again
-   * on every gesture: the first call that lands inside a gesture is what actually lets
-   * the context run, so the music starts at the earliest moment the browser allows. */
+  /** Create the context and start the loop (a no-op in Node). Called only from
+   * toggle() — the player's opt-in — never at boot and never from a tap or a
+   * letter key. The toggle call lands inside a gesture, so the resume is allowed
+   * and the context runs at once. */
   function start() {
     if (typeof AudioContext === 'undefined' && typeof webkitAudioContext === 'undefined') return;
     if (context === null) {
@@ -102,7 +103,7 @@ export function createMusic() {
       context.onstatechange = syncPlaying;
     }
     // stop() silences by dropping the master gain to 0, so every (re)start must
-    // raise it again: a mute followed by any tap or key calls start(), and without
+    // raise it again: a mute followed by another toggle calls start(), and without
     // this the loop would schedule notes into a silenced master — the button would
     // read "playing" while nothing sounds. start() ⇒ audible, always.
     master.gain.value = MASTER_GAIN;
@@ -114,8 +115,8 @@ export function createMusic() {
         resumed.then(syncPlaying, syncPlaying);
       }
     }
-    // Only (re)start the bar clock when the music was off: calling start on every
-    // tap while it already plays must not shift the loop.
+    // Only (re)start the bar clock when the music was off: toggle() only calls
+    // start() while it is off, so a call here always means a fresh start.
     if (!music.on) nextTime = context.currentTime + 0.1;
     music.on = true;
     syncPlaying();
@@ -128,9 +129,10 @@ export function createMusic() {
     if (context !== null && master !== null) master.gain.value = 0;
   }
 
-  /** Flip what the player hears: if it is actually playing, stop it; if it is silent
-   * — muted, or blocked before the first gesture — start it. The tap or keypress that
-   * calls this is a gesture, so the resume inside start() is allowed. */
+  /** Flip what the player hears: if it is actually playing, stop it; if it is
+   * silent — off by default, or muted — start it. This is the only way the
+   * music starts: the M keypress or music-button tap that calls it is a gesture,
+   * so the resume inside start() is allowed. */
   function toggle() {
     if (music.playing) {
       stop();
