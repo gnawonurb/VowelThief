@@ -1,4 +1,4 @@
-// The screenshot scenes behind ?shot=start|play|feedback|end. Each one plays the real rules
+// The screenshot scenes behind ?shot=start|play|feedback|end|timeout. Each one plays the real rules
 // forward from a fresh world for a fixed number of steps, steered by a scripted player that puts
 // the right letters in the right blanks, so the frame is what a short game really looks like and
 // the same seed always gives the same frame.
@@ -60,12 +60,12 @@ function playToWin(world) {
 }
 
 /**
- * Set `world` to the named scene (start, play, feedback or end; any other name is start) and
- * return the screen to draw over it and the best score to show.
+ * Set `world` to the named scene (start, play, feedback, end or timeout; any other name is start)
+ * and return the screen to draw over it and the best score to show.
  */
 export function stageShot(name, world) {
   world.reset();
-  if (name !== 'play' && name !== 'feedback' && name !== 'end') {
+  if (name !== 'play' && name !== 'feedback' && name !== 'end' && name !== 'timeout') {
     for (let index = 0; index < START_SECONDS / STEP; index += 1) world.step(STEP);
     return { screen: SCREEN_TITLE, best: 0 };
   }
@@ -164,6 +164,13 @@ export function stageShot(name, world) {
       for (let index = 0; index < Math.round(2 / STEP); index += 1) world.step(STEP);
     }
     return { screen: SCREEN_PLAY, best: 0 };
+  }
+  if (name === 'timeout') {
+    // Play forward until the clock runs out (a couple of words solved first,
+    // then idle): the world ends phase 'over', so the TIME'S UP screen — the
+    // one no submitted shot has ever shown — is what the renderer draws.
+    playToEnd(world);
+    return { screen: SCREEN_OVER, best: world.state.score };
   }
   playToWin(world);
   return { screen: SCREEN_OVER, best: world.state.score };

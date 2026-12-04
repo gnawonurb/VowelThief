@@ -15,9 +15,10 @@ export const EVENT_OVER = 16;
 export const EVENT_WIN = 32;
 
 /** A consonant the thief could steal as a hostage: never a vowel, never a letter in the word —
- * and never M. M toggles the music, so an M tile in the rack could never be typed into place:
- * the keypress would mute the music instead. M never appears as a rack tile at all. */
-const CONSONANTS = 'BCDFGHJKLNPQRSTVWXYZ'.split('');
+ * and never M or P. M toggles the music and P pauses the game, so an M or P tile in the rack
+ * could never be typed into place: the keypress would hit the hotkey instead. Neither letter
+ * ever appears as a rack tile at all. */
+const CONSONANTS = 'BCDFGHJKLNQRSTVWXYZ'.split('');
 
 function isVowel(letter) {
   return VOWELS.indexOf(letter) !== -1;
@@ -282,7 +283,11 @@ export function createWorld(random) {
     }
     if (state.phase === 'celebrate') {
       state.celebrate -= dt;
-      state.timeLeft -= dt;
+      // The last word of the last round is already solved — the thief is caught,
+      // so the clock stops with the game decided instead of stealing the win
+      // during the CAUGHT! reveal.
+      const decided = state.wordIndex === ROUND.words - 1 && state.round >= ROUNDS_TOTAL;
+      if (!decided) state.timeLeft -= dt;
       if (state.banner !== null) {
         state.banner.ttl -= dt;
         if (state.banner.ttl <= 0) state.banner = null;
@@ -307,6 +312,11 @@ export function createWorld(random) {
       }
       return events;
     }
+    // A wrong letter can run the clock to 0 inside placeLetter, which reports
+    // OVER to a caller that may ignore it — so an already-over world keeps
+    // reporting OVER on step() until the screen flips, instead of going
+    // quiet forever while the screen stays PLAY, frozen.
+    if (state.phase === 'over') return EVENT_OVER;
     if (state.phase !== 'play') return events;
     state.timeLeft -= dt;
     if (state.timeLeft <= 0) {
