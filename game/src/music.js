@@ -10,6 +10,15 @@
 const BPM = 112;
 const EIGHTH = 60 / BPM / 2;
 
+// Output level: the loop must be clearly audible as background music, not a
+// whisper. Master at unity, arpeggio 0.15 and bass 0.20 peak — about −14 dBFS at
+// the loudest voice (the bass) — loud enough to hear at normal system volume,
+// with ~14 dB of headroom so the two voices can never clip the output. The tone
+// stays a gentle music box: triangle arpeggio and sine bass, no harsh edge.
+const MASTER_GAIN = 1.0;
+const ARP_GAIN = 0.15;
+const BASS_GAIN = 0.20;
+
 /** MIDI note number to frequency in Hz. */
 function freq(midi) {
   return 440 * 2 ** ((midi - 69) / 12);
@@ -61,9 +70,9 @@ export function createMusic() {
 
   function scheduleBar(bar, at) {
     const chord = CHORDS[bar % CHORDS.length];
-    note(chord[0], at, EIGHTH * 8, 'sine', 0.10);
+    note(chord[0], at, EIGHTH * 8, 'sine', BASS_GAIN);
     for (let i = 0; i < PATTERN.length; i += 1) {
-      note(chord[0] + PATTERN[i], at + i * EIGHTH, EIGHTH * 1.8, 'triangle', 0.07);
+      note(chord[0] + PATTERN[i], at + i * EIGHTH, EIGHTH * 1.8, 'triangle', ARP_GAIN);
     }
   }
 
@@ -87,7 +96,7 @@ export function createMusic() {
       const Ctor = typeof AudioContext !== 'undefined' ? AudioContext : webkitAudioContext;
       context = new Ctor();
       master = context.createGain();
-      master.gain.value = 0.5;
+      master.gain.value = MASTER_GAIN;
       master.connect(context.destination);
       timer = setInterval(tick, 100);
       context.onstatechange = syncPlaying;
@@ -96,7 +105,7 @@ export function createMusic() {
     // raise it again: a mute followed by any tap or key calls start(), and without
     // this the loop would schedule notes into a silenced master — the button would
     // read "playing" while nothing sounds. start() ⇒ audible, always.
-    master.gain.value = 0.5;
+    master.gain.value = MASTER_GAIN;
     if (context.state === 'suspended') {
       // Outside a gesture this stays pending and the state listener flips
       // `playing` on when the context really runs; inside one it resumes at once.
