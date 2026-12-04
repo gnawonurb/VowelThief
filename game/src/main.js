@@ -94,7 +94,8 @@ function runGame() {
 
   function handleActions() {
     const actions = input.takeActions();
-    // Actions never touch the music: only M and the music button can turn it on.
+    // Any action is a gesture, so it is a chance to let the music run.
+    if (actions !== 0) music.start();
     if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_OVER)) startGame();
     else if (actions & ACTION_PAUSE && screen === SCREEN_PLAY) {
       screen = SCREEN_PAUSED;
@@ -109,8 +110,7 @@ function runGame() {
     const taps = input.takeTaps();
     for (const tap of taps) {
       // The music button, bottom-right on every screen: it toggles the music.
-      // Only this button (and the M key) can turn the music on — every other
-      // tap just plays the game.
+      // Any other tap is a gesture, so it is also a chance to let the music run.
       if (
         tap.x >= MUSIC_BTN.x && tap.x <= MUSIC_BTN.x + MUSIC_BTN.size
         && tap.y >= MUSIC_BTN.y && tap.y <= MUSIC_BTN.y + MUSIC_BTN.size
@@ -118,6 +118,7 @@ function runGame() {
         music.toggle();
         continue;
       }
+      music.start();
       if (screen === SCREEN_TITLE || screen === SCREEN_OVER) {
         startGame();
         continue;
@@ -152,11 +153,12 @@ function runGame() {
     for (const key of keys) {
       // M toggles the music on any screen: off it turns it on (the keypress is
       // a gesture, so the resume inside is allowed), on it turns it off. Every
-      // other key just plays the game and never touches the music.
+      // other key is also a gesture, so it is a chance to let the music run.
       if (key === 'M') {
         music.toggle();
         continue;
       }
+      music.start();
       if (screen !== SCREEN_PLAY) continue;
       if (key === 'ArrowLeft') world.moveSelection(-1);
       else if (key === 'ArrowRight' || key === 'Tab') world.moveSelection(1);
@@ -195,8 +197,8 @@ function runGame() {
     } else {
       accumulator = 0;
     }
-    // The button shows what is really playing, not just what was asked for: the
-    // music is off by default, so it stays muted until the player turns it on.
+    // The button shows what is really playing, not just what was asked for: while
+    // autoplay is blocked it stays muted until the first gesture lets it run.
     renderer.draw(world.state, screen, best, elapsed, music.playing);
   }
 
@@ -208,9 +210,11 @@ function runGame() {
     }
   });
 
-  // The music is off by default: the game opens silent and the button shows
-  // muted. Only the M key or a tap on the music button turns it on. Taps and
-  // letter keys never start it — the player has to ask for it.
+  // The music tries to start as the game opens: on a first visit the browser
+  // keeps the context suspended until the first click or keypress inside the
+  // game, and every gesture calls start() again, so it sounds at the earliest
+  // moment the browser allows.
+  music.start();
 
   announce('Vowel Thief. Press Space or click to start.');
   requestAnimationFrame(frame);
