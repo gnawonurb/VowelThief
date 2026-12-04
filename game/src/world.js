@@ -14,8 +14,10 @@ export const EVENT_OVER = 16;
 /** The last word of the last round was solved: the thief is caught, the game is won. */
 export const EVENT_WIN = 32;
 
-/** A consonant the thief could steal as a hostage: never a vowel, never a letter in the word. */
-const CONSONANTS = 'BCDFGHJKLMNPQRSTVWXYZ'.split('');
+/** A consonant the thief could steal as a hostage: never a vowel, never a letter in the word —
+ * and never M. M toggles the music, so an M tile in the rack could never be typed into place:
+ * the keypress would mute the music instead. M never appears as a rack tile at all. */
+const CONSONANTS = 'BCDFGHJKLNPQRSTVWXYZ'.split('');
 
 function isVowel(letter) {
   return VOWELS.indexOf(letter) !== -1;

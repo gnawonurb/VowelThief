@@ -31,6 +31,18 @@ const PLAIN_SHIFT = 19;
 /** The music toggle in the bottom-right corner of every screen (drawn by drawMusicButton). */
 export const MUSIC_BTN = { x: 1216, y: 656, size: 40 };
 
+/** The celebration pill's box (drawBanner draws it): its bottom edge is the top
+ * of the banner-to-word rhythm. */
+const BANNER = { y: 126, height: 46 };
+
+/** The vertical rhythm above the word: every step is the same 67 px — the pill's
+ * bottom to the clue, the clue to the hostage line, the hostage line (or the clue,
+ * when there is none) to the word's top. 67 is half the celebration pill-to-word
+ * distance (306 - 172 = 134), so the same unit fits plain play too: the clue sits
+ * a fixed short distance above the word, the hostage line takes the middle slot
+ * when it is there, and the word never moves. */
+const CLUE_GAP = 67;
+
 function roundRectPath(context, x, y, width, height, radius) {
   const r = Math.min(radius, width / 2, height / 2);
   context.beginPath();
@@ -418,20 +430,32 @@ export function createRenderer(canvas) {
   function drawWord(state) {
     const current = state.current;
     if (current === null) return;
-    // The clue sits lower while the banner shows, so the pill has air; in plain play
-    // it sits at the v3 height, with the hostage line under it — the "+10" floaters
-    // rising from the word would strike through a lower hostage line. While the
-    // banner shows, the clue + word shift down by CELEBRATE_SHIFT as one block,
-    // so the banner-to-divider gap equals the word-to-'YOUR TILES' gap (48 px).
-    // In plain play the word alone shifts down by PLAIN_SHIFT (about half the
-    // celebration shift), so it reads at a similar height in both shots.
+    // The word's top never moves (268 + shift); the clue and the hostage line sit
+    // above it on the 67 px rhythm. In plain play the clue takes the slot right
+    // above the word, and the hostage line takes that same slot when it is there,
+    // pushing the clue one slot up — so the gaps read the same with or without it.
+    // In celebration the pill's bottom and the word's top are both fixed, and the
+    // clue sits halfway between them, so pill-to-clue equals clue-to-word. The
+    // "+10" floaters rising from the word fade out before they reach the hostage
+    // line, so nothing strikes through it.
     const celebrating = state.banner !== null;
     const shift = celebrating ? CELEBRATE_SHIFT : PLAIN_SHIFT;
     const laid = layoutWord(current.cells, shift);
     const byIndex = new Map(laid.map((slot) => [slot.index, slot]));
-    text(`Clue: ${current.entry.clue}`, FIELD.width / 2, celebrating ? 190 + CELEBRATE_SHIFT : 158, 32, PALETTE.clue, 'center', 600);
-    if (current.hostage && !celebrating) {
-      text('The thief took a consonant too — it is marked in purple', FIELD.width / 2, 198, 22, PALETTE.hostage, 'center', 600);
+    const wordTop = 268 + shift;
+    let clueY;
+    let hostageY = null;
+    if (celebrating) {
+      clueY = (BANNER.y + BANNER.height + wordTop) / 2;
+    } else if (current.hostage) {
+      clueY = wordTop - 2 * CLUE_GAP;
+      hostageY = wordTop - CLUE_GAP;
+    } else {
+      clueY = wordTop - CLUE_GAP;
+    }
+    text(`Clue: ${current.entry.clue}`, FIELD.width / 2, clueY, 32, PALETTE.clue, 'center', 600);
+    if (hostageY !== null) {
+      text('The thief took a consonant too — it is marked in purple', FIELD.width / 2, hostageY, 22, PALETTE.hostage, 'center', 600);
     }
     for (let i = 0; i < current.cells.length; i += 1) {
       const cell = current.cells[i];
@@ -543,13 +567,13 @@ export function createRenderer(canvas) {
     context.font = font(32, 800);
     const width = Math.min(900, context.measureText(label).width + 72);
     const x = (FIELD.width - width) / 2;
-    const y = 126;
+    const { y, height } = BANNER;
     context.fillStyle = 'rgba(30, 51, 79, 0.95)';
-    roundRectPath(context, x, y, width, 46, 23);
+    roundRectPath(context, x, y, width, height, 23);
     context.fill();
     context.strokeStyle = PALETTE.lantern;
     context.lineWidth = 3;
-    roundRectPath(context, x, y, width, 46, 23);
+    roundRectPath(context, x, y, width, height, 23);
     context.stroke();
     text(label, FIELD.width / 2, y + 33, 32, PALETTE.lantern, 'center', 800);
     context.globalAlpha = 1;
@@ -648,9 +672,10 @@ export function createRenderer(canvas) {
   }
 
   /** The music toggle, bottom-right on every screen: a note that plays, crossed out
-   * when the music is off. The headless screenshot renderer passes musicOn=true,
-   * so the shots show the note playing; in real play it starts muted until the
-   * player's first gesture. */
+   * when it is silent. The caller passes whether sound is really coming out — not
+   * just whether it was asked for — so while autoplay is blocked the button stays
+   * muted until the first gesture lets it run. The headless screenshot renderer
+   * passes musicOn=true, so the shots show the note playing. */
   function drawMusicButton(musicOn) {
     const { x, y, size } = MUSIC_BTN;
     context.fillStyle = 'rgba(30, 51, 79, 0.9)';

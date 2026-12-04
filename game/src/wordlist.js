@@ -1,7 +1,9 @@
 // The word list: common English words with a short clue each, written for this game in three
 // tiers by length. Every word's vowels are only A, E, I, O or U, so the thief's theft is always
 // fair: the rack holds exactly the vowels the word lost. Two-word entries keep their space, which
-// shows as a gap, never a blank.
+// shows as a gap, never a blank. Tiers 2 and 3 hold no word containing M: round 3 steals a
+// consonant as a hostage, and a hostage M could never be typed — M toggles the music instead.
+// Tier 1 never gets a hostage, so its M-words (MUSIC, MOON, MILK and the rest) stay.
 
 export const TIERS = [
   {
@@ -63,7 +65,6 @@ export const TIERS = [
   {
     tier: 2,
     words: [
-      { word: 'MOUNTAIN', clue: 'a very tall hill' },
       { word: 'FOREST', clue: 'many trees together' },
       { word: 'BRIDGE', clue: 'it crosses a river' },
       { word: 'GUITAR', clue: 'a six-string instrument' },
@@ -73,8 +74,6 @@ export const TIERS = [
       { word: 'SILVER', clue: 'a shiny grey metal' },
       { word: 'GOLDEN', clue: 'like shining gold' },
       { word: 'WINTER', clue: 'the coldest season' },
-      { word: 'SUMMER', clue: 'the warmest season' },
-      { word: 'AUTUMN', clue: 'leaves fall in this season' },
       { word: 'SPRING', clue: 'flowers bloom in this season' },
       { word: 'CASTLE', clue: "a king's stone home" },
       { word: 'DRAGON', clue: 'a fire-breathing beast' },
@@ -84,42 +83,33 @@ export const TIERS = [
       { word: 'GALAXY', clue: 'a city of stars' },
       { word: 'WINDOW', clue: 'you look through it' },
       { word: 'GARDEN', clue: 'flowers grow there' },
-      { word: 'MARKET', clue: 'you buy food there' },
       { word: 'SCHOOL', clue: 'children learn there' },
       { word: 'DOCTOR', clue: 'he makes you better' },
-      { word: 'FARMER', clue: 'he grows the crops' },
       { word: 'SAILOR', clue: 'he works on a ship' },
       { word: 'BUTTER', clue: 'yellow spread for bread' },
       { word: 'CHEESE', clue: 'made from milk' },
       { word: 'COFFEE', clue: 'a hot morning drink' },
       { word: 'POTATO', clue: 'a root vegetable' },
-      { word: 'TOMATO', clue: 'a red fruit for salads' },
       { word: 'CARROT', clue: 'an orange root vegetable' },
-      { word: 'MONKEY', clue: 'a tree-climbing animal' },
       { word: 'ELEPHANT', clue: 'the biggest land animal' },
       { word: 'DOLPHIN', clue: 'a clever sea swimmer' },
       { word: 'PENGUIN', clue: 'a bird that cannot fly' },
       { word: 'GIRAFFE', clue: 'the tallest animal' },
       { word: 'TURTLE', clue: 'a slow animal with a shell' },
       { word: 'RABBIT', clue: 'a hopping animal with long ears' },
-      { word: 'HAMSTER', clue: 'a tiny pet that stores food' },
       { word: 'BALLOON', clue: 'it floats up at parties' },
       { word: 'CANDLE', clue: 'it burns with a small flame' },
       { word: 'LANTERN', clue: 'a portable light' },
-      { word: 'COMPASS', clue: 'it points north' },
       { word: 'BASKET', clue: 'you carry picnics in it' },
       { word: 'BLANKET', clue: 'it keeps you warm in bed' },
       { word: 'PILLOW', clue: 'you rest your head on it' },
-      { word: 'MIRROR', clue: 'you see yourself in it' },
       { word: 'POCKET', clue: 'a small bag sewn in clothes' },
       { word: 'JACKET', clue: 'a warm outer coat' },
-      { word: 'UMBRELLA', clue: 'it keeps the rain off you' },
       { word: 'BICYCLE', clue: 'a two-wheeled ride' },
       { word: 'AIRPORT', clue: 'planes leave from here' },
       { word: 'HARBOUR', clue: 'ships rest here' },
       { word: 'ISLAND', clue: 'land in the middle of water' },
       { word: 'VOLCANO', clue: 'a mountain that erupts' },
-      { word: 'ICE CREAM', clue: 'a cold sweet treat' },
       { word: 'STAR FISH', clue: 'a star-shaped sea animal' },
     ],
   },
@@ -127,7 +117,6 @@ export const TIERS = [
     tier: 3,
     words: [
       { word: 'TELESCOPE', clue: 'it brings far stars close' },
-      { word: 'MOONLIGHT', clue: "the moon's gentle glow" },
       { word: 'SUNFLOWER', clue: 'a tall yellow flower' },
       { word: 'BUTTERFLY', clue: 'a flying insect with coloured wings' },
       { word: 'WATERFALL', clue: 'water falling off a cliff' },
@@ -141,10 +130,8 @@ export const TIERS = [
       { word: 'PLAYGROUND', clue: 'children play there' },
       { word: 'STORYBOOK', clue: 'a book full of tales' },
       { word: 'NIGHTINGALE', clue: 'a bird that sings at night' },
-      { word: 'HUMMINGBIRD', clue: 'a tiny bird that hovers' },
       { word: 'CATERPILLAR', clue: 'it becomes a butterfly' },
       { word: 'GRASSHOPPER', clue: 'an insect that jumps high' },
-      { word: 'WATERMELON', clue: 'a big green striped fruit' },
       { word: 'PINEAPPLE', clue: 'a spiky tropical fruit' },
       { word: 'BLACKBERRY', clue: 'a dark juicy berry' },
       { word: 'BLUEBERRY', clue: 'a small blue fruit' },
@@ -154,9 +141,7 @@ export const TIERS = [
       { word: 'SANDCASTLE', clue: 'built from sand at the beach' },
       { word: 'SKATEBOARD', clue: 'a board on four wheels' },
       { word: 'HELICOPTER', clue: 'it flies with spinning blades' },
-      { word: 'SUBMARINE', clue: 'it travels under the sea' },
       { word: 'ASTRONAUT', clue: 'he walks among the stars' },
-      { word: 'MICROSCOPE', clue: 'it makes tiny things look big' },
       { word: 'KALEIDOSCOPE', clue: 'a tube of shifting colours' },
       { word: 'CANDY CANE', clue: 'a striped Christmas sweet' },
       { word: 'JELLY BEAN', clue: 'a tiny bean-shaped sweet' },

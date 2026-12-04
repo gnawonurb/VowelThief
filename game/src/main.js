@@ -108,8 +108,9 @@ function runGame() {
   function handleTaps() {
     const taps = input.takeTaps();
     for (const tap of taps) {
-      // The music button, bottom-right on every screen: toggling it must not also
-      // count as the first interaction that starts the music, or it would flip off.
+      // The music button, bottom-right on every screen: it toggles what is actually
+      // playing, so a tap while the music is blocked starts it (the tap is a gesture)
+      // instead of flipping it straight off.
       if (
         tap.x >= MUSIC_BTN.x && tap.x <= MUSIC_BTN.x + MUSIC_BTN.size
         && tap.y >= MUSIC_BTN.y && tap.y <= MUSIC_BTN.y + MUSIC_BTN.size
@@ -150,8 +151,8 @@ function runGame() {
   function handleKeys() {
     const keys = input.takeKeys();
     for (const key of keys) {
-      // M toggles the music on any screen, and must not also count as the first
-      // interaction that starts it, or it would flip straight off again.
+      // M toggles the music on any screen: while it is blocked it starts it (the
+      // keypress is a gesture), while it plays it stops it.
       if (key === 'M') {
         music.toggle();
         continue;
@@ -195,7 +196,9 @@ function runGame() {
     } else {
       accumulator = 0;
     }
-    renderer.draw(world.state, screen, best, elapsed, music.on);
+    // The button shows what is really playing, not just what was asked for: while
+    // autoplay is blocked it stays muted until the first gesture lets it run.
+    renderer.draw(world.state, screen, best, elapsed, music.playing);
   }
 
   // Leaving the tab pauses a running game rather than letting the clock run unseen.
@@ -205,6 +208,14 @@ function runGame() {
       announce('Paused.');
     }
   });
+
+  // Try to start the music as soon as the page opens: on a return visit (or a browser
+  // that allows it) it sounds at once; on a first visit the context starts suspended
+  // and the first click or keypress inside the game resumes it — browsers block
+  // audible audio before any user gesture, so that is the earliest the music can
+  // actually sound. Every handler below calls start() again, so the first gesture
+  // is what lets it run.
+  music.start();
 
   announce('Vowel Thief. Press Space or click to start.');
   requestAnimationFrame(frame);

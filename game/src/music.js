@@ -1,8 +1,12 @@
 // The background music: one original looping melody, played with the WebAudio API
 // and nothing else — no audio files, no network, no library. A music-box arpeggio
 // over a soft bass, in C major, eight bars of I–vi–IV–V. The AudioContext is created
-// on the first user gesture (browsers block audio before one); in Node, where no
-// AudioContext exists, every call is a silent no-op so the headless tools still run.
+// when the game opens and resume() is called at once; on a first visit the browser
+// keeps it suspended until the first user gesture, so the earliest the music can
+// actually sound is that first click or keypress inside the game. `music.on` is the
+// wish to play, `music.playing` is the fact — the button reads `playing`, so it stays
+// muted while autoplay is blocked. In Node, where no AudioContext exists, every call
+// is a silent no-op so the headless tools still run.
 const BPM = 112;
 const EIGHTH = 60 / BPM / 2;
 
@@ -33,7 +37,13 @@ export function createMusic() {
   let timer = null;
   let nextTime = 0;
   let step = 0;
-  const music = { on: false };
+  const music = { on: false, playing: false };
+
+  /** Whether sound is really coming out: `on` is the wish, `playing` is the fact.
+   * A context blocked by the autoplay policy sits 'suspended', not 'running'. */
+  function syncPlaying() {
+    music.playing = music.on && context !== null && context.state === 'running';
+  }
 
   function note(midi, at, length, type, gainValue) {
     const osc = context.createOscillator();
@@ -68,7 +78,9 @@ export function createMusic() {
     }
   }
 
-  /** Create the context on a user gesture and start the loop (a no-op in Node). */
+  /** Create the context and start the loop (a no-op in Node). Call it at boot and again
+   * on every gesture: the first call that lands inside a gesture is what actually lets
+   * the context run, so the music starts at the earliest moment the browser allows. */
   function start() {
     if (typeof AudioContext === 'undefined' && typeof webkitAudioContext === 'undefined') return;
     if (context === null) {
@@ -78,24 +90,35 @@ export function createMusic() {
       master.gain.value = 0.5;
       master.connect(context.destination);
       timer = setInterval(tick, 100);
+      context.onstatechange = syncPlaying;
     }
-    if (context.state === 'suspended') void context.resume();
+    if (context.state === 'suspended') {
+      // Outside a gesture this stays pending and the state listener flips
+      // `playing` on when the context really runs; inside one it resumes at once.
+      const resumed = context.resume();
+      if (resumed !== undefined && typeof resumed.then === 'function') {
+        resumed.then(syncPlaying, syncPlaying);
+      }
+    }
     // Only (re)start the bar clock when the music was off: calling start on every
     // tap while it already plays must not shift the loop.
     if (!music.on) nextTime = context.currentTime + 0.1;
     music.on = true;
+    syncPlaying();
   }
 
   /** Silence the loop without destroying it, so it can come back on the same gesture. */
   function stop() {
     music.on = false;
+    syncPlaying();
     if (context !== null && master !== null) master.gain.value = 0;
   }
 
-  /** Flip the music on or off; starting it needs a user gesture, so the first call
-   * from a tap or keypress both starts and enables it. */
+  /** Flip what the player hears: if it is actually playing, stop it; if it is silent
+   * — muted, or blocked before the first gesture — start it. The tap or keypress that
+   * calls this is a gesture, so the resume inside start() is allowed. */
   function toggle() {
-    if (music.on) {
+    if (music.playing) {
       stop();
       return;
     }
@@ -103,7 +126,7 @@ export function createMusic() {
     start();
   }
 
-  // Return the state object itself (not a copy), so `music.on` always reads the
-  // current value after start/stop/toggle change it.
+  // Return the state object itself (not a copy), so `music.on` and `music.playing`
+  // always read the current values after start/stop/toggle change them.
   return Object.assign(music, { start, stop, toggle });
 }
