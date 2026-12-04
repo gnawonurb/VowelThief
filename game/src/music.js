@@ -92,6 +92,11 @@ export function createMusic() {
       timer = setInterval(tick, 100);
       context.onstatechange = syncPlaying;
     }
+    // stop() silences by dropping the master gain to 0, so every (re)start must
+    // raise it again: a mute followed by any tap or key calls start(), and without
+    // this the loop would schedule notes into a silenced master — the button would
+    // read "playing" while nothing sounds. start() ⇒ audible, always.
+    master.gain.value = 0.5;
     if (context.state === 'suspended') {
       // Outside a gesture this stays pending and the state listener flips
       // `playing` on when the context really runs; inside one it resumes at once.
@@ -122,7 +127,7 @@ export function createMusic() {
       stop();
       return;
     }
-    if (context !== null && master !== null) master.gain.value = 0.5;
+    // start() restores the master gain, so this also un-mutes.
     start();
   }
 
