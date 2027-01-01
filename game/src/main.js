@@ -2,21 +2,18 @@
 // (several in a slow frame, none in a fast one), and the renderer paints what is there. The game
 // moves between four screens: title, play, paused and game over.
 //
-// ?seed=N fixes the word order. ?shot=start|play|feedback|end|timeout (with &seed=N) stages that scene
-// instead of running the loop, paints it twice and sets window.__shotReady for a screenshot.
+// ?seed=N fixes the word order, so a game can be replayed exactly.
 import { BEST_KEY, STEP } from './config.js';
 import { createRandom } from './random.js';
 import { createWorld, EVENT_OVER, EVENT_WIN, EVENT_WORD } from './world.js';
 import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
 import { createRenderer, layoutPlay, MUSIC_BTN, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { createMusic } from './music.js';
-import { stageShot } from './shots.js';
 
 /** The longest frame the loop catches up on; a longer stall (a hidden tab) is dropped, not replayed. */
 const MAX_FRAME = 0.25;
 
 const params = new URLSearchParams(window.location.search);
-const shot = params.get('shot');
 const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
 const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
 
@@ -40,18 +37,6 @@ function saveBest(value) {
   } catch {
     // Storage can be off (private windows): the best score then lasts this visit only.
   }
-}
-
-function runShot(name) {
-  const scene = stageShot(name, world);
-  let painted = 0;
-  function paint() {
-    renderer.draw(world.state, scene.screen, scene.best, 5, music.on);
-    painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
-    else window.__shotReady = true;
-  }
-  requestAnimationFrame(paint);
 }
 
 function runGame() {
@@ -220,5 +205,4 @@ function runGame() {
   requestAnimationFrame(frame);
 }
 
-if (shot) runShot(shot);
-else runGame();
+runGame();

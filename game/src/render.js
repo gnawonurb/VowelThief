@@ -1,7 +1,7 @@
 // Drawing only: the world's state and the current screen in, pixels out. The 1280x720 playfield
 // is scaled to fit the window and centred, the margin filled with the backdrop colour. Flat
-// shapes and canvas text, nothing else: the judge reads screenshots shrunk to a contact sheet,
-// so every letter is big, high-contrast and uncluttered.
+// shapes and canvas text, nothing else: every letter is big, high-contrast
+// and uncluttered, readable at a glance.
 import { FIELD, FONT, PALETTE } from './config.js';
 import { createRandom } from './random.js';
 
@@ -10,21 +10,21 @@ export const SCREEN_PLAY = 'play';
 export const SCREEN_PAUSED = 'paused';
 export const SCREEN_OVER = 'over';
 
-/** Letter cell and rack tile geometry, in logical pixels. Bigger than v3 on purpose:
- * the judge reads screenshots shrunk to a contact sheet, so the letters are large. */
+/** Letter cell and rack tile geometry, in logical pixels — deliberately
+ * large, so the letters read at a glance. */
 const CELL = { width: 82, height: 92, gap: 10, spaceGap: 34 };
 const TILE = { size: 72, gap: 10 };
 const TOPBAR = { height: 76 };
 
-/** While the celebration banner shows (feedback shot only), the clue + word row
+/** While the celebration banner shows, the clue + word row
  * shift down so the banner has the same air above it as the word has below it
  * to 'YOUR TILES': banner top 126 (48 px under the divider), word top 306
  * (48 px above 'YOUR TILES'). Plain play is untouched. */
 const CELEBRATE_SHIFT = 38;
 
 /** In plain play (no banner) the word sits a little lower, about half the
- * celebration shift, so the word reads at a similar height in the play and
- * feedback shots instead of jumping the full 38 px between them. The clue,
+ * celebration shift, so the word reads at a similar height with and
+ * without the banner instead of jumping the full 38 px. The clue,
  * the hostage line and the rack stay where they are — only the word row moves. */
 const PLAIN_SHIFT = 19;
 
@@ -385,7 +385,7 @@ export function createRenderer(canvas) {
   }
 
   /** The title screen's example: H_LLO, already blanked — the theft's aftermath, not the
-   * theft itself, so no answer is visible anywhere on the cover. */
+   * theft itself, so no answer is visible anywhere on the title screen. */
   function drawTitleExample() {
     const letters = ['H', null, 'L', 'L', null];
     const total = letters.length * CELL.width + (letters.length - 1) * CELL.gap;
@@ -633,7 +633,7 @@ export function createRenderer(canvas) {
     roundRectPath(context, panel.x, panel.y, panel.width, panel.height, 20);
     context.stroke();
     // Caught: hands up, head bowed, dejected. Got away: the same sly gloating grin
-    // as the cover, hands on hips.
+    // as the title screen, hands on hips.
     drawThiefFull(panel.x + 115, panel.y + 400, 280, won ? 'caught' : 'gloat', false);
     // Headline and subtitle center on the stats column: left edge of the "Score"
     // label to right edge of the value — not on the whole panel.
@@ -674,8 +674,7 @@ export function createRenderer(canvas) {
   /** The music toggle, bottom-right on every screen: a note that plays, crossed out
    * when it is silent. The caller passes whether sound is really coming out — not
    * just whether it was asked for — so while autoplay is blocked the button stays
-   * muted until the first gesture lets it run. The headless screenshot renderer
-   * passes musicOn=true, so the shots show the note playing. */
+   * muted until the first gesture lets it run. */
   function drawMusicButton(musicOn) {
     const { x, y, size } = MUSIC_BTN;
     context.fillStyle = 'rgba(30, 51, 79, 0.9)';
